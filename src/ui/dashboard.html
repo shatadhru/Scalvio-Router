@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>KiloRouter — Control Plane</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-canvas: #0b0e14;
+      --bg-surface: #111622;
+      --bg-elevated: #171e2e;
+      --bg-hover: #1d2638;
+      --border-subtle: #232d42;
+      --border-strong: #32405c;
+      --text-primary: #eef2f8;
+      --text-secondary: #9aa7bd;
+      --text-muted: #6c7a93;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --accent-ink: #06131f;
+      --ok: #10b981;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --err: #ef4444;
+      --err-bg: rgba(239, 68, 68, 0.14);
+      --info-bg: rgba(56, 189, 248, 0.12);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --scrollbar-thumb: #32405c;
+      --scrollbar-track: #0b0e14;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+      scrollbar-width: thin;
+      accent-color: var(--accent);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      * { scrollbar-width: auto; }
+      *::-webkit-scrollbar { width: 10px; height: 10px; }
+      *::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+      *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 5px; }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    ::selection {
+      background: rgba(56, 189, 248, 0.28);
+      color: var(--text-primary);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      gap: 20px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    button, .btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 13px;
+      min-height: 36px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: #46587c;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.6);
+    }
+
+    button.compact {
+      min-height: 28px;
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+
+    /* Pills & Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badge-ok { background: var(--ok-bg); color: #6ee7b7; }
+    .badge-warn { background: var(--warn-bg); color: #fcd34d; }
+    .badge-err { background: var(--err-bg); color: #fca5a5; }
+    .badge-info { background: var(--info-bg); color: #7dd3fc; }
+    .badge-neutral { background: rgba(148, 163, 184, 0.14); color: var(--text-secondary); }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    /* Telemetry Strip */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .stat-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Panels */
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(23, 30, 46, 0.5);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-tabs {
+      display: inline-flex;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .filter-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      min-height: 28px;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 4px;
+    }
+
+    .filter-tab[aria-pressed="true"] {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    input[type="text"], input[type="password"], input[type="url"], input[type="search"], select, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-primary);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      transition: border-color 150ms ease;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Responsive Table (modern-web-guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 68vh);
+      container-type: inline-size;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      text-align: left;
+    }
+
+    caption.sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    tbody th, tbody td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+      font-size: 13px;
+    }
+
+    tbody th {
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--bg-surface);
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+    }
+
+    tbody tr:hover th,
+    tbody tr:hover td {
+      background: var(--bg-hover);
+    }
+
+    @container (width < 760px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr {
+        margin: 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        background: var(--bg-canvas);
+      }
+      tbody th {
+        position: static;
+        background: var(--bg-elevated);
+        border-radius: var(--radius-md) var(--radius-md) 0 0;
+      }
+      tbody td {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      tbody td::before {
+        content: attr(data-label) ": ";
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 500;
+      }
+    }
+
+    /* Playground */
+    .playground-body {
+      padding: 16px 18px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .playground-controls {
+      display: grid;
+      grid-template-columns: 220px 1fr auto;
+      gap: 10px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .playground-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .playground-output {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .playground-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .playground-text {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text-primary);
+      max-height: 320px;
+      overflow: auto;
+    }
+
+    /* Status Banner */
+    .status-banner {
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    .status-banner[hidden] { display: none; }
+
+    /* Native <dialog> (modern-web-guidance) */
+    dialog {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      padding: 0;
+      width: min(520px, calc(100vw - 32px));
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(6, 9, 14, 0.72);
+      backdrop-filter: blur(4px);
+    }
+
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .dialog-header h1, .dialog-header h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .dialog-body {
+      padding: 18px 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .dialog-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 14px 20px;
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(11, 14, 20, 0.4);
+    }
+
+    .form-error {
+      color: #fca5a5;
+      background: var(--err-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .form-error[hidden] { display: none; }
+
+    .skills-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <h1>KiloRouter Control Plane</h1>
+          <div class="brand-sub">Multi-tier LLM gateway, circuit breaker pool, and live key management</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="auth-badge" class="badge badge-neutral">Checking auth…</span>
+        <button type="button" id="btn-logout" class="compact" hidden>Lock</button>
+        <button type="button" id="btn-refresh">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          Refresh
+        </button>
+        <button type="button" id="btn-flush-cache">Flush Cache</button>
+        <button type="button" id="btn-open-add" class="primary" command="show-modal" commandfor="add-key-dialog">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          Add Provider Key
+        </button>
+      </div>
+    </header>
+
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
+      <span id="status-banner-text"></span>
+      <button type="button" id="btn-dismiss-banner" class="compact">Dismiss</button>
+    </div>
+
+    <section class="telemetry-grid" aria-label="Router Telemetry">
+      <div class="stat-panel">
+        <span class="stat-label">Configured Keys</span>
+        <span class="stat-value" id="stat-total-keys">—</span>
+        <div class="stat-meta" id="stat-health-meta">Healthy: — · Cooldown: — · Open: —</div>
+      </div>
+
+      <div class="stat-panel">
+        <span class="stat-label">Tier Distribution</span>
+        <span class="stat-value" id="stat-tiers">—</span>
+        <div class="stat-meta" id="stat-tiers-meta">T1 / T2 / T3 / Planner</div>
+      </div>
+
+      <div class="stat-panel">
+        <span class="stat-label">Cache Layer</span>
+        <span class="stat-value" id="stat-cache">—</span>
+        <div class="stat-meta" id="stat-cache-meta">L1 Moka · L2 Redis</div>
+      </div>
+
+      <div class="stat-panel">
+        <span class="stat-label">Rate Limit &amp; Skills</span>
+        <span class="stat-value" id="stat-ratelimit">—</span>
+        <div class="skills-row" id="stat-skills"></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="keys-panel-title">
+      <div class="panel-header">
+        <h2 class="panel-title" id="keys-panel-title">Provider Keys &amp; Circuit Health</h2>
+        <div class="toolbar">
+          <div class="filter-tabs" role="group" aria-label="Filter keys by tier">
+            <button type="button" class="filter-tab" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-tab" data-filter="tier1" aria-pressed="false">Tier 1</button>
+            <button type="button" class="filter-tab" data-filter="tier2" aria-pressed="false">Tier 2</button>
+            <button type="button" class="filter-tab" data-filter="tier3" aria-pressed="false">Tier 3</button>
+            <button type="button" class="filter-tab" data-filter="planner" aria-pressed="false">Planner</button>
+            <button type="button" class="filter-tab" data-filter="custom" aria-pressed="false">Custom</button>
+          </div>
+          <input type="search" id="key-search" placeholder="Filter provider or ID…" aria-label="Filter provider or ID">
+          <button type="button" id="btn-test-all">Test All Keys</button>
+        </div>
+      </div>
+
+      <div tabindex="0" role="region" aria-labelledby="keys-table-caption" class="table-wrapper">
+        <table>
+          <caption id="keys-table-caption" class="sr-only">Configured LLM provider keys, masked previews, health status, and live test results</caption>
+          <thead>
+            <tr>
+              <th>Key ID</th>
+              <th>Provider</th>
+              <th>Tier</th>
+              <th>Source</th>
+              <th>Masked Key</th>
+              <th>Health</th>
+              <th>Req / Fail / 429</th>
+              <th>Last Test</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="keys-tbody">
+            <tr><td colspan="9" class="empty-state">Loading provider pool…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="playground-title">
+      <div class="panel-header">
+        <h2 class="panel-title" id="playground-title">Live Completion Playground</h2>
+        <span class="brand-sub">Sends a non-streaming request to <span class="mono">/v1/chat/completions</span></span>
+      </div>
+
+      <div class="playground-body">
+        <form id="playground-form" class="playground-controls">
+          <select id="pg-model" aria-label="Virtual model">
+            <option value="kilorouter-auto">kilorouter-auto</option>
+            <option value="kilorouter-fast">kilorouter-fast</option>
+            <option value="kilorouter-pro">kilorouter-pro</option>
+          </select>
+          <textarea id="pg-prompt" rows="2" placeholder="Enter a prompt to test routing, caching, skills, and failover…" aria-label="Prompt"></textarea>
+          <button type="submit" id="pg-send" class="primary">Send Request</button>
+        </form>
+
+        <div id="pg-output" class="playground-output" hidden>
+          <div class="playground-meta" id="pg-meta"></div>
+          <pre class="playground-text" id="pg-response"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add Provider Key Modal -->
+  <dialog id="add-key-dialog" closedby="any" aria-labelledby="add-key-title">
+    <div class="dialog-header">
+      <h1 id="add-key-title">Add Provider Key</h1>
+      <form method="dialog">
+        <button type="submit" value="cancel" class="compact" aria-label="Close dialog">Close</button>
+      </form>
+    </div>
+    <form id="add-key-form">
+      <div class="dialog-body">
+        <div id="add-key-error" class="form-error" hidden></div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="ak-provider">Provider</label>
+            <select id="ak-provider" name="provider" autofocus required>
+              <option value="groq">Groq (Tier 1)</option>
+              <option value="google">Google Gemini Planner</option>
+              <option value="cloudflare">Cloudflare Workers AI (Tier 1)</option>
+              <option value="electronhub">ElectronHub (Tier 1)</option>
+              <option value="openrouter">OpenRouter (Tier 2)</option>
+              <option value="siliconflow">SiliconFlow (Tier 2)</option>
+              <option value="zhipu">Zhipu GLM (Tier 2)</option>
+              <option value="huggingface">HuggingFace Router (Tier 2)</option>
+              <option value="sealion">SEA-LION (Tier 2)</option>
+              <option value="kilo">Kilo AI (Tier 2)</option>
+              <option value="freellmapi">FreeLLMAPI (Tier 3)</option>
+              <option value="custom">Custom OpenAI-Compatible</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ak-tier">Tier Override</label>
+            <select id="ak-tier" name="tier">
+              <option value="">Default for provider</option>
+              <option value="tier1">Tier 1 (Primary Fast)</option>
+              <option value="tier2">Tier 2 (Overflow)</option>
+              <option value="tier3">Tier 3 (Fallback)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="ak-key">API Key</label>
+          <input id="ak-key" name="api_key" type="password" autocomplete="off" required placeholder="gsk_... or sk-...">
+          <span id="ak-key-hint" class="field-hint">Stored in data/custom_keys.json and immediately hot-loaded into ProviderPool + SecretRedactor.</span>
+        </div>
+
+        <div id="ak-custom-fields" class="field-row" hidden>
+          <div class="field">
+            <label for="ak-base-url">Base URL</label>
+            <input id="ak-base-url" name="base_url" type="url" placeholder="https://api.example.com/v1">
+          </div>
+          <div class="field">
+            <label for="ak-model">Model ID</label>
+            <input id="ak-model" name="model" type="text" placeholder="llama-3.3-70b-instruct">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="ak-label">Label (optional)</label>
+          <input id="ak-label" name="label" type="text" placeholder="e.g. VPS backup Groq key">
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" id="btn-cancel-add">Cancel</button>
+        <button type="submit" id="btn-submit-add" class="primary">Save &amp; Hot-Load</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Admin Login Modal -->
+  <dialog id="auth-dialog" closedby="none" aria-labelledby="auth-dialog-title">
+    <div class="dialog-header">
+      <h1 id="auth-dialog-title">Admin Authentication Required</h1>
+    </div>
+    <form id="auth-form">
+      <div class="dialog-body">
+        <div id="auth-error" class="form-error" hidden></div>
+        <div class="field">
+          <label for="auth-token-input">KILOROUTER_ADMIN_TOKEN</label>
+          <input id="auth-token-input" type="password" autocomplete="current-password" autofocus required placeholder="Enter admin token">
+          <span class="field-hint">Stored in sessionStorage for this browser tab only.</span>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button type="submit" class="primary">Unlock Dashboard</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    (() => {
+      const TOKEN_KEY = 'kilorouter_admin_token';
+      let adminToken = sessionStorage.getItem(TOKEN_KEY) || '';
+      let authRequired = false;
+      let keysData = [];
+      let testResults = new Map();
+      let activeFilter = 'all';
+      let searchQuery = '';
+
+      const $ = (id) => document.getElementById(id);
+      const addDialog = $('add-key-dialog');
+      const authDialog = $('auth-dialog');
+
+      // Fallback light-dismiss for browsers without closedBy
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e, dlg) => {
+          const r = dlg.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
+          let pressedOutside = false;
+          dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dlg); });
+          dlg.addEventListener('pointerup', (e) => {
+            if (pressedOutside && outside(e, dlg)) dlg.close();
+          });
+        }
+      }
+
+      // Reset returnValue on close per modern-web-guidance
+      addDialog.addEventListener('close', () => { addDialog.returnValue = ''; });
+      authDialog.addEventListener('cancel', (e) => {
+        if (authRequired) e.preventDefault();
+      });
+
+      function showBanner(msg, isError = false) {
+        const banner = $('status-banner');
+        const text = $('status-banner-text');
+        text.textContent = msg;
+        banner.style.borderColor = isError ? 'rgba(239, 68, 68, 0.5)' : 'var(--border-strong)';
+        banner.hidden = false;
+      }
+
+      $('btn-dismiss-banner').addEventListener('click', () => {
+        $('status-banner').hidden = true;
+      });
+
+      function authHeaders(extra = {}) {
+        const h = { ...extra };
+        if (adminToken) {
+          h['Authorization'] = `Bearer ${adminToken}`;
+        }
+        return h;
+      }
+
+      async function apiFetch(url, opts = {}) {
+        const res = await fetch(url, {
+          ...opts,
+          headers: authHeaders(opts.headers || {}),
+        });
+        if (res.status === 401) {
+          authRequired = true;
+          updateAuthBadge(true, false);
+          if (!authDialog.open) authDialog.showModal();
+          throw new Error('Admin authentication required');
+        }
+        return res;
+      }
+
+      function updateAuthBadge(required, authenticated) {
+        const badge = $('auth-badge');
+        const logoutBtn = $('btn-logout');
+        badge.replaceChildren();
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        badge.appendChild(dot);
+
+        if (!required) {
+          badge.className = 'badge badge-warn';
+          badge.appendChild(document.createTextNode('Local Mode (Unprotected)'));
+          logoutBtn.hidden = true;
+        } else if (authenticated) {
+          badge.className = 'badge badge-ok';
+          badge.appendChild(document.createTextNode('Protected'));
+          logoutBtn.hidden = false;
+        } else {
+          badge.className = 'badge badge-err';
+          badge.appendChild(document.createTextNode('Locked'));
+          logoutBtn.hidden = true;
+        }
+      }
+
+      async function checkAuthAndLoad() {
+        try {
+          const res = await fetch('/api/admin/auth-status', { headers: authHeaders() });
+          const data = await res.json();
+          authRequired = Boolean(data.auth_required);
+          const authed = Boolean(data.authenticated);
+          updateAuthBadge(authRequired, authed);
+          if (authRequired && !authed) {
+            if (!authDialog.open) authDialog.showModal();
+            return;
+          }
+          await Promise.all([loadOverview(), loadKeys()]);
+        } catch (err) {
+          showBanner(`Failed to connect to KiloRouter: ${err.message}`, true);
+        }
+      }
+
+      async function loadOverview() {
+        const res = await apiFetch('/api/admin/overview');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        $('stat-total-keys').textContent = `${data.health_summary.total_keys}`;
+        $('stat-health-meta').textContent =
+          `Healthy: ${data.health_summary.healthy} · Cooldown: ${data.health_summary.cooldown} · Open: ${data.health_summary.circuit_open}`;
+
+        $('stat-tiers').textContent = `${data.tiers.tier1} / ${data.tiers.tier2} / ${data.tiers.tier3}`;
+        $('stat-tiers-meta').textContent =
+          `T1 (${data.tiers.tier1}) · T2 (${data.tiers.tier2}) · T3 (${data.tiers.tier3}) · Planner (${data.tiers.planner})`;
+
+        $('stat-cache').textContent = `${data.cache.l1_entry_count} L1`;
+        $('stat-cache-meta').textContent =
+          `L1 Moka (max ${data.cache.max_entries}, ${data.cache.ttl_secs}s) · L2 Redis: ${data.cache.l2_redis_enabled ? 'Connected' : 'Off'}`;
+
+        $('stat-ratelimit').textContent = `${data.rate_limit.rps} rps / ${data.rate_limit.burst}`;
+
+        const skillsEl = $('stat-skills');
+        skillsEl.replaceChildren();
+        for (const s of data.skills || []) {
+          const pill = document.createElement('span');
+          pill.className = 'badge badge-info';
+          pill.textContent = s.name;
+          pill.title = s.description;
+          skillsEl.appendChild(pill);
+        }
+      }
+
+      async function loadKeys() {
+        const res = await apiFetch('/api/admin/keys');
+        if (!res.ok) return;
+        const data = await res.json();
+        keysData = data.keys || [];
+        renderKeysTable();
+      }
+
+      function healthBadge(key) {
+        const span = document.createElement('span');
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        span.appendChild(dot);
+
+        if (key.health_state === 'healthy') {
+          span.className = 'badge badge-ok';
+          span.appendChild(document.createTextNode('healthy'));
+        } else if (key.health_state === 'cooldown') {
+          span.className = 'badge badge-warn';
+          const secs = Math.ceil((key.cooldown_remaining_ms || 0) / 1000);
+          span.appendChild(document.createTextNode(`cooldown ${secs}s`));
+        } else if (key.health_state === 'half_open') {
+          span.className = 'badge badge-info';
+          span.appendChild(document.createTextNode('half-open'));
+        } else {
+          span.className = 'badge badge-err';
+          span.appendChild(document.createTextNode('circuit open'));
+        }
+        return span;
+      }
+
+      function renderKeysTable() {
+        const tbody = $('keys-tbody');
+        tbody.replaceChildren();
+
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = keysData.filter((k) => {
+          if (activeFilter === 'custom' && k.source !== 'custom') return false;
+          if (['tier1', 'tier2', 'tier3', 'planner'].includes(activeFilter) && k.tier !== activeFilter) return false;
+          if (q) {
+            const hay = `${k.id} ${k.provider} ${k.label || ''} ${k.model_override || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 9;
+          td.className = 'empty-state';
+          td.textContent = keysData.length === 0
+            ? 'No keys loaded. Click "Add Provider Key" to add one.'
+            : 'No keys match the current filter.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        for (const k of filtered) {
+          const tr = document.createElement('tr');
+
+          const th = document.createElement('th');
+          th.scope = 'row';
+          const idLine = document.createElement('div');
+          idLine.className = 'mono';
+          idLine.textContent = k.id;
+          th.appendChild(idLine);
+          if (k.label || k.model_override) {
+            const sub = document.createElement('div');
+            sub.className = 'field-hint';
+            sub.textContent = [k.label, k.model_override].filter(Boolean).join(' · ');
+            th.appendChild(sub);
+          }
+          tr.appendChild(th);
+
+          const tdProv = document.createElement('td');
+          tdProv.dataset.label = 'Provider';
+          tdProv.textContent = k.provider;
+          tr.appendChild(tdProv);
+
+          const tdTier = document.createElement('td');
+          tdTier.dataset.label = 'Tier';
+          const tierBadge = document.createElement('span');
+          tierBadge.className = 'badge badge-neutral';
+          tierBadge.textContent = k.tier;
+          tdTier.appendChild(tierBadge);
+          tr.appendChild(tdTier);
+
+          const tdSource = document.createElement('td');
+          tdSource.dataset.label = 'Source';
+          const srcBadge = document.createElement('span');
+          srcBadge.className = k.source === 'custom' ? 'badge badge-info' : 'badge badge-neutral';
+          srcBadge.textContent = k.source.toUpperCase();
+          tdSource.appendChild(srcBadge);
+          tr.appendChild(tdSource);
+
+          const tdMask = document.createElement('td');
+          tdMask.dataset.label = 'Masked Key';
+          tdMask.className = 'mono';
+          tdMask.textContent = k.masked_key;
+          tr.appendChild(tdMask);
+
+          const tdHealth = document.createElement('td');
+          tdHealth.dataset.label = 'Health';
+          tdHealth.appendChild(healthBadge(k));
+          tr.appendChild(tdHealth);
+
+          const tdStats = document.createElement('td');
+          tdStats.dataset.label = 'Req / Fail / 429';
+          tdStats.className = 'mono tabular';
+          tdStats.textContent = `${k.total_requests} / ${k.total_failures} / ${k.rate_limit_hits}`;
+          tr.appendChild(tdStats);
+
+          const tdTest = document.createElement('td');
+          tdTest.dataset.label = 'Last Test';
+          const probe = testResults.get(k.id);
+          if (probe) {
+            const b = document.createElement('span');
+            b.className = probe.ok ? 'badge badge-ok' : 'badge badge-err';
+            const statusTxt = probe.status ?? 'ERR';
+            b.textContent = `${statusTxt} · ${probe.latency_ms}ms`;
+            b.title = probe.detail || '';
+            tdTest.appendChild(b);
+          } else {
+            const muted = document.createElement('span');
+            muted.className = 'field-hint';
+            muted.textContent = 'Not tested';
+            tdTest.appendChild(muted);
+          }
+          tr.appendChild(tdTest);
+
+          const tdAct = document.createElement('td');
+          tdAct.dataset.label = 'Actions';
+          const actWrap = document.createElement('div');
+          actWrap.style.display = 'flex';
+          actWrap.style.gap = '6px';
+
+          const btnTest = document.createElement('button');
+          btnTest.type = 'button';
+          btnTest.className = 'compact';
+          btnTest.textContent = 'Test';
+          btnTest.addEventListener('click', () => testSingleKey(k.id, btnTest));
+          actWrap.appendChild(btnTest);
+
+          if (k.source === 'custom') {
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'compact danger';
+            btnDel.textContent = 'Delete';
+            btnDel.addEventListener('click', () => deleteCustomKey(k.id, btnDel));
+            actWrap.appendChild(btnDel);
+          }
+
+          tdAct.appendChild(actWrap);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        }
+      }
+
+      async function testSingleKey(id, btn) {
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Testing…';
+        try {
+          const res = await apiFetch(`/api/admin/keys/${encodeURIComponent(id)}/test`, {
+            method: 'POST',
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showBanner(data.error || 'Key test failed', true);
+            return;
+          }
+          testResults.set(id, data);
+          renderKeysTable();
+          showBanner(`${id}: ${data.ok ? 'OK' : 'FAILED'} (${data.status ?? 'ERR'}, ${data.latency_ms}ms) ${data.ok ? '' : '— ' + data.detail}`, !data.ok);
+        } catch (err) {
+          showBanner(`Test error: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      }
+
+      async function deleteCustomKey(id, btn) {
+        btn.disabled = true;
+        try {
+          const res = await apiFetch(`/api/admin/keys/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showBanner(data.error || 'Delete failed', true);
+            return;
+          }
+          testResults.delete(id);
+          showBanner(`Removed custom key ${id}`);
+          await Promise.all([loadOverview(), loadKeys()]);
+        } catch (err) {
+          showBanner(`Delete error: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      $('btn-test-all').addEventListener('click', async () => {
+        const btn = $('btn-test-all');
+        btn.disabled = true;
+        btn.textContent = 'Testing all keys…';
+        try {
+          const res = await apiFetch('/api/admin/keys/test-all', { method: 'POST' });
+          const data = await res.json();
+          if (!res.ok) {
+            showBanner(data.error || 'Batch test failed', true);
+            return;
+          }
+          for (const r of data.results || []) {
+            testResults.set(r.id, r);
+          }
+          renderKeysTable();
+          showBanner(`Live probe complete: ${data.passed}/${data.total} keys healthy (${data.failed} failed).`, data.failed > 0);
+        } catch (err) {
+          showBanner(`Batch test error: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Test All Keys';
+        }
+      });
+
+      $('btn-flush-cache').addEventListener('click', async () => {
+        const btn = $('btn-flush-cache');
+        btn.disabled = true;
+        try {
+          const res = await apiFetch('/api/admin/cache/flush', { method: 'POST' });
+          const data = await res.json();
+          if (!res.ok) {
+            showBanner(data.error || 'Cache flush failed', true);
+            return;
+          }
+          showBanner(`Flushed ${data.l1_evicted} L1 cache entries (L2 Redis flushed: ${data.l2_flushed}).`);
+          await loadOverview();
+        } catch (err) {
+          showBanner(`Cache flush error: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $('btn-refresh').addEventListener('click', () => checkAuthAndLoad());
+
+      $('btn-logout').addEventListener('click', () => {
+        adminToken = '';
+        sessionStorage.removeItem(TOKEN_KEY);
+        updateAuthBadge(true, false);
+        authDialog.showModal();
+      });
+
+      // Filter tabs & search
+      for (const tab of document.querySelectorAll('.filter-tab')) {
+        tab.addEventListener('click', () => {
+          activeFilter = tab.dataset.filter;
+          for (const t of document.querySelectorAll('.filter-tab')) {
+            t.setAttribute('aria-pressed', String(t === tab));
+          }
+          renderKeysTable();
+        });
+      }
+
+      $('key-search').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderKeysTable();
+      });
+
+      // Add Key Dialog logic
+      $('btn-open-add').addEventListener('click', () => {
+        $('add-key-error').hidden = true;
+        if (!addDialog.open) addDialog.showModal();
+      });
+
+      $('btn-cancel-add').addEventListener('click', () => addDialog.close('cancel'));
+
+      const providerSelect = $('ak-provider');
+      const customFields = $('ak-custom-fields');
+      const keyInput = $('ak-key');
+      const keyHint = $('ak-key-hint');
+      const tierSelect = $('ak-tier');
+
+      function syncProviderForm() {
+        const p = providerSelect.value;
+        const isCustom = p === 'custom';
+        customFields.hidden = !isCustom;
+        $('ak-base-url').required = isCustom;
+        $('ak-model').required = isCustom;
+        tierSelect.disabled = p === 'google';
+
+        if (p === 'cloudflare') {
+          keyInput.placeholder = 'account_id:api_token';
+          keyHint.textContent = 'Cloudflare requires account_id:api_token format.';
+        } else if (isCustom) {
+          keyInput.placeholder = 'sk-...';
+          keyHint.textContent = 'Provide an OpenAI-compatible /v1 base URL and model ID.';
+        } else {
+          keyInput.placeholder = 'gsk_... or sk-...';
+          keyHint.textContent = 'Stored in data/custom_keys.json and immediately hot-loaded into ProviderPool + SecretRedactor.';
+        }
+      }
+
+      providerSelect.addEventListener('change', syncProviderForm);
+      syncProviderForm();
+
+      $('add-key-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errBox = $('add-key-error');
+        errBox.hidden = true;
+        const submitBtn = $('btn-submit-add');
+        submitBtn.disabled = true;
+
+        const payload = {
+          provider: providerSelect.value,
+          api_key: $('ak-key').value,
+          tier: tierSelect.disabled || !tierSelect.value ? null : tierSelect.value,
+          base_url: $('ak-base-url').value || null,
+          model: $('ak-model').value || null,
+          label: $('ak-label').value || null,
+        };
+
+        try {
+          const res = await apiFetch('/api/admin/keys', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            errBox.textContent = data.error || 'Failed to add key';
+            errBox.hidden = false;
+            return;
+          }
+          $('add-key-form').reset();
+          syncProviderForm();
+          addDialog.close('saved');
+          showBanner(`Hot-loaded ${data.id} (${data.provider} · ${data.tier}).`);
+          await Promise.all([loadOverview(), loadKeys()]);
+        } catch (err) {
+          errBox.textContent = err.message;
+          errBox.hidden = false;
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      // Auth Dialog
+      $('auth-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errBox = $('auth-error');
+        errBox.hidden = true;
+        const candidate = $('auth-token-input').value.trim();
+        if (!candidate) return;
+
+        adminToken = candidate;
+        try {
+          const res = await fetch('/api/admin/auth-status', { headers: authHeaders() });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          if (data.authenticated) {
+            sessionStorage.setItem(TOKEN_KEY, adminToken);
+            $('auth-token-input').value = '';
+            authDialog.close('authenticated');
+            updateAuthBadge(true, true);
+            await Promise.all([loadOverview(), loadKeys()]);
+          } else {
+            adminToken = '';
+            errBox.textContent = 'Invalid admin token.';
+            errBox.hidden = false;
+          }
+        } catch (err) {
+          adminToken = '';
+          errBox.textContent = `Authentication check failed: ${err.message}`;
+          errBox.hidden = false;
+        }
+      });
+
+      // Playground
+      $('playground-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const prompt = $('pg-prompt').value.trim();
+        if (!prompt) return;
+
+        const sendBtn = $('pg-send');
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Sending…';
+
+        const outBox = $('pg-output');
+        const metaEl = $('pg-meta');
+        const respEl = $('pg-response');
+        outBox.hidden = false;
+        metaEl.replaceChildren();
+        respEl.textContent = 'Waiting for upstream response…';
+
+        const started = performance.now();
+        try {
+          const res = await fetch('/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: $('pg-model').value,
+              stream: false,
+              messages: [{ role: 'user', content: prompt }],
+            }),
+          });
+          const latency = Math.round(performance.now() - started);
+
+          const headersMeta = [
+            ['Status', `${res.status}`],
+            ['Latency', `${latency} ms`],
+            ['x-kilorouter-provider', res.headers.get('x-kilorouter-provider') || '—'],
+            ['x-kilorouter-cache', res.headers.get('x-kilorouter-cache') || '—'],
+            ['x-kilorouter-route', res.headers.get('x-kilorouter-route') || '—'],
+            ['x-kilorouter-skills', res.headers.get('x-kilorouter-skills') || '—'],
+          ];
+
+          for (const [k, v] of headersMeta) {
+            const b = document.createElement('span');
+            b.className = k === 'Status' && !res.ok ? 'badge badge-err' : 'badge badge-neutral';
+            b.textContent = `${k}: ${v}`;
+            metaEl.appendChild(b);
+          }
+
+          const rawText = await res.text();
+          let parsed = null;
+          try {
+            parsed = JSON.parse(rawText);
+          } catch (_) {
+            parsed = null;
+          }
+          if (!res.ok) {
+            respEl.textContent = parsed ? JSON.stringify(parsed, null, 2) : (rawText || `HTTP ${res.status}`);
+          } else if (parsed) {
+            const content = parsed?.choices?.[0]?.message?.content;
+            respEl.textContent = typeof content === 'string'
+              ? content
+              : JSON.stringify(parsed, null, 2);
+          } else {
+            respEl.textContent = rawText;
+          }
+        } catch (err) {
+          respEl.textContent = `Request failed: ${err.message}`;
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Send Request';
+        }
+      });
+
+      checkAuthAndLoad();
+    })();
+  </script>
+</body>
+</html>

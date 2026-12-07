@@ -1,0 +1,9 @@
+target/
+.git/
+data/
+.env
+*.env
+*.log
+*.pid
+.DS_Store
+Thumbs.db

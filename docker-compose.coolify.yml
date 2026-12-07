@@ -1,0 +1,43 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  kilorouter:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    expose:
+      - "8080"
+    environment:
+      SERVICE_FQDN_KILOROUTER: "kilorouter.delowarsir.io"
+      KILOROUTER_ADDR: "0.0.0.0:8080"
+      REDIS_URL: "redis://redis:6379"
+      KILOROUTER_DATA_DIR: "/app/data"
+      KILOROUTER_ADMIN_TOKEN: "${KILOROUTER_ADMIN_TOKEN}"
+      RUST_LOG: "${RUST_LOG:-kilorouter=info}"
+    volumes:
+      - kilorouter_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  redis_data:
+  kilorouter_data:
